@@ -186,7 +186,7 @@ describe("expandEventsForDate: recurrence windowing", () => {
 
   test("catches an override that moves an occurrence from within the lookback onto today", () => {
     // Original recurrence 10 days ago, moved onto today: falls inside the
-    // 32-day lookback window, so it is still found.
+    // 32-day window, so it is still found.
     const events = expand(
       ics(
         [
@@ -209,8 +209,54 @@ describe("expandEventsForDate: recurrence windowing", () => {
     expect(moved?.start.getMinutes()).toBe(30)
   })
 
+  test("catches an override that moves a later occurrence back onto today", () => {
+    // Weekly on Thursday. Thursday 2026-07-09 at 14:00 moves to Tuesday
+    // 2026-07-07 at 13:30, so its original position is after today.
+    const events = expand(
+      ics(
+        [
+          "UID:a@x",
+          "SUMMARY:Weekly sync",
+          "DTSTART:20260618T140000",
+          "RRULE:FREQ=WEEKLY;BYDAY=TH"
+        ].join("\n"),
+        [
+          "UID:a@x",
+          "SUMMARY:Weekly sync",
+          "RECURRENCE-ID:20260709T140000",
+          "DTSTART:20260707T133000",
+          "DTEND:20260707T140000"
+        ].join("\n")
+      )
+    )
+    expect(events).toHaveLength(1)
+    expect(events[0].start.getDate()).toBe(7)
+    expect(events[0].start.getHours()).toBe(13)
+    expect(events[0].start.getMinutes()).toBe(30)
+  })
+
+  test("does not return an override moved from after the lookahead window (documented trade-off)", () => {
+    const events = expand(
+      ics(
+        [
+          "UID:a@x",
+          "SUMMARY:Daily standup",
+          "DTSTART:20230101T090000",
+          "RRULE:FREQ=DAILY"
+        ].join("\n"),
+        [
+          "UID:a@x",
+          "SUMMARY:Moved from far ahead",
+          "RECURRENCE-ID:20260905T090000",
+          "DTSTART:20260707T083000"
+        ].join("\n")
+      )
+    )
+    expect(events.some((e) => e.title === "Moved from far ahead")).toBe(false)
+  })
+
   test("does not return an override moved from before the lookback window (documented trade-off)", () => {
-    // Original recurrence 60 days ago (> RRULE_LOOKBACK_DAYS), moved onto
+    // Original recurrence 60 days ago (> RRULE_MOVE_WINDOW_DAYS), moved onto
     // today. Iteration starts inside the window, so this occurrence's original
     // position is never visited and the moved event does not appear. This test
     // pins the accepted limitation of the windowed expansion.

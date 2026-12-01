@@ -3,14 +3,22 @@ import { requestUrl } from "obsidian"
 
 import { isSameDay } from "./helpers"
 
-// How far before the target date to begin iterating a recurring series.
-// Starting at the series DTSTART means a years-old daily event walks thousands
-// of occurrences on every refresh; a bounded lookback makes expansion
-// O(window). The lookback (rather than the target date itself) matters because
-// iteration positions are the occurrences' ORIGINAL recurrence times, and a
-// RECURRENCE-ID override can move an earlier occurrence onto the target date --
-// an occurrence moved by more than this many days is the accepted trade-off.
-const RRULE_LOOKBACK_DAYS = 32
+/*
+ * How far before and after the target date to resolve the occurrences of a
+ * recurring series. Iteration positions are the ORIGINAL recurrence times, and
+ * a RECURRENCE-ID override can move an occurrence from an earlier or a later
+ * day onto the target date. A bounded window keeps a years-old daily series
+ * cheap to expand. An occurrence moved by more than this many days is the
+ * accepted trade-off.
+ */
+const RRULE_MOVE_WINDOW_DAYS = 32
+
+function daysFrom(date: Date, days: number): ICAL.Time {
+  return ICAL.Time.fromJSDate(
+    new Date(date.getFullYear(), date.getMonth(), date.getDate() + days),
+    false
+  )
+}
 
 export interface Attendee {
   readonly email: string
@@ -153,34 +161,26 @@ function buildEvent(
 function expandRecurringEvent(
   master: ICAL.Event,
   targetDate: Date,
-  dayEnd: Date,
   calendarName: string,
   calendarColor: string
 ): readonly ScheduleEvent[] {
   const results: ScheduleEvent[] = []
-  const endTime = ICAL.Time.fromJSDate(dayEnd, false)
 
-  // Cheaply skip occurrences whose original recurrence time is before the
-  // lookback window. We must iterate from the true series start -- ICAL's
-  // iterator(startTime) re-anchors the whole recurrence to the given time
-  // (using it as DTSTART), which would corrupt the wall-clock and BYDAY rules
-  // -- but resolving each occurrence (getOccurrenceDetails, which walks
-  // overrides) is the expensive part, so we gate that on the window. Skipping
-  // by original position is what makes an occurrence moved from before the
-  // window onto the target date the accepted trade-off.
-  const windowStart = ICAL.Time.fromJSDate(
-    new Date(
-      targetDate.getFullYear(),
-      targetDate.getMonth(),
-      targetDate.getDate() - RRULE_LOOKBACK_DAYS
-    ),
-    false
-  )
+  /*
+   * Cheaply skip occurrences whose original recurrence time is before the
+   * window. We must iterate from the true series start -- ICAL's
+   * iterator(startTime) re-anchors the whole recurrence to the given time
+   * (using it as DTSTART), which would corrupt the wall-clock and BYDAY rules
+   * -- but resolving each occurrence (getOccurrenceDetails, which walks
+   * overrides) is the expensive part, so we gate that on the window.
+   */
+  const windowStart = daysFrom(targetDate, -RRULE_MOVE_WINDOW_DAYS)
+  const windowEnd = daysFrom(targetDate, 1 + RRULE_MOVE_WINDOW_DAYS)
 
   try {
     const iter = master.iterator()
     let next = iter.next()
-    while (next && next.compare(endTime) < 0) {
+    while (next && next.compare(windowEnd) < 0) {
       if (next.compare(windowStart) < 0) {
         next = iter.next()
         continue
@@ -219,12 +219,6 @@ export function expandEventsForDate(
   calendarName: string,
   calendarColor: string
 ): readonly ScheduleEvent[] {
-  const dayEnd = new Date(
-    targetDate.getFullYear(),
-    targetDate.getMonth(),
-    targetDate.getDate() + 1
-  )
-
   const results: ScheduleEvent[] = []
 
   for (const group of groupEventsByUid(root).values()) {
@@ -238,7 +232,6 @@ export function expandEventsForDate(
           ...expandRecurringEvent(
             master,
             targetDate,
-            dayEnd,
             calendarName,
             calendarColor
           )
