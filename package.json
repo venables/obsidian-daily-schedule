@@ -20,7 +20,7 @@
     "version:bump": "bun scripts/bump-version.ts"
   },
   "devDependencies": {
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "eslint": "10.17.0",
     "eslint-plugin-obsidianmd": "0.6.0",
     "ical.js": "^2.2.1",
@@ -36,5 +36,5 @@
     },
     "moment": "2.31.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "bun@1.5.0"
 }
