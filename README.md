@@ -236,10 +236,10 @@ There's also a ribbon icon (calendar-clock) for opening the view.
 
 ## Development
 
-Linting needs the canary build of Bun until `bun lint` is in a stable release:
+Linting needs Bun 1.5 or later, the first stable release with `bun lint`:
 
 ```bash
-bun upgrade --canary
+bun upgrade
 bun install
 bun run dev        # tsdown watch mode
 bun run build      # one-shot production build
